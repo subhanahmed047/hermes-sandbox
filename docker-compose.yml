@@ -1,0 +1,27 @@
+services:
+  hermes-sandbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hermes-sandbox
+    volumes:
+      # 🗂️ Your projects folder (where you put code for the agent)
+      - ./projects:/workspace:rw
+
+      # 🧠 Hermes persistent data (config, memory, skills)
+      - ./hermes-data:/root/.hermes:rw
+    working_dir: /workspace
+    env_file:
+      - .env
+    stdin_open: true
+    tty: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8G
+    network_mode: bridge

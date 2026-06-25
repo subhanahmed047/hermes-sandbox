@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+#
+# 🛡️  Hermes Sandbox — Zero-config Docker sandboxing for Hermes Agent
+# Usage: hermes-sandbox [PROJECT_PATH]
+#
+# This complements Hermes' native Docker backend with ephemeral,
+# project-aware containers requiring zero configuration.
+#
+# For Hermes' full docs: https://hermes-agent.nousresearch.com/docs/
+#
+# ═══════════════════════════════════════════════════════════
+
+set -euo pipefail
+
+HERMES_IMAGE="ghcr.io/nousresearch/hermes-agent:latest"
+DATA_DIR="${HOME}/.local/share/hermes-sandbox"
+
+# Colors
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+BLUE='\033[0;34m'; CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
+
+print_banner() {
+    echo ""
+    echo -e "  ${CYAN}╔═══════════════════════════════════════════════════════════════════╗${NC}"
+    echo -e "  ${CYAN}║${NC}                                                                   ${CYAN}║${NC}"
+    echo -e "  ${CYAN}║${NC}   🛡️  ${BOLD}Hermes Sandbox${NC}                                              ${CYAN}║${NC}"
+    echo -e "  ${CYAN}║${NC}   Zero-config Docker isolation for Hermes Agent                   ${CYAN}║${NC}"
+    echo -e "  ${CYAN}║${NC}                                                                   ${CYAN}║${NC}"
+    echo -e "  ${CYAN}╚═══════════════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+error() { echo -e "${RED}❌ ${1}${NC}" && exit 1; }
+info()  { echo -e "${BLUE}ℹ️  ${1}${NC}"; }
+success() { echo -e "${GREEN}✅ ${1}${NC}"; }
+
+spinner() {
+    local pid=$1 msg=$2
+    local spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+    local i=0
+    while kill -0 $pid 2>/dev/null; do
+        i=$(((i + 1) % 10))
+        printf "\r  ${CYAN}%s${NC}  %s" "${ippets[$i]} " "$msg"
+        sleep 0.08
+    done
+    printf "\r  ${GREEN}✓${NC}   %s\n" "$msg"
+}
+
+check_docker() {
+    if ! command -v docker &> /dev/null; then
+        error "Docker not found. Install: https://www.docker.com/products/docker-desktop"
+    fi
+    if ! docker info > /dev/null 2>&1; then
+        error "Docker is not running. Start Docker Desktop."
+    fi
+}
+
+ensure_image() {
+    if ! docker image inspect "$HERMES_IMAGE" > /dev/null 2>&1; then
+        info "Pulling Hermes image (once)..."
+        docker pull "$HERMES_IMAGE" > /dev/null 2>&1 &
+        spinner $! "Pulling $HERMES_IMAGE..."
+    fi
+}
+
+resolve_project() {
+    local input_path="${1:-$(pwd)}"
+    [[ ! -d "$input_path" ]] && error "Directory not found: $input_path"
+    if command -v realpath &> /dev/null; then
+        realpath "$input_path"
+    else
+        (cd "$input_path" && pwd)
+    fi
+}
+
+main() {
+    print_banner
+    check_docker
+
+    PROJECT_PATH=$(resolve_project "${1:-}")
+    PROJECT_NAME=$(basename "$PROJECT_PATH")
+    SAFE_NAME=$(echo "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
+    CONTAINER_NAME="hermes-sandbox-${SAFE_NAME}"
+
+    mkdir -p "$DATA_DIR/volumes"
+
+    info "Project: ${BOLD}$PROJECT_NAME${NC}"
+    info "Path:    $PROJECT_PATH"
+    echo ""
+
+    ensure_image
+
+    success "Starting sandbox..."
+    echo ""
+
+    docker run -it --rm \
+        --name "$CONTAINER_NAME" \
+        --label "hermes-sandbox=true" \
+        -v "$PROJECT_PATH:/workspace:rw" \
+        -v "$DATA_DIR/volumes/$SAFE_NAME:/root/.hermes" \
+        -e TERM \
+        -e "OPENROUTER_API_KEY=${OPEN...-}" \
+        -e "ANTHROPIC_API_KEY=${ANTH...-}" \
+        -e "OPENAI_API_KEY=${OPEN...-}" \
+        -e "GOOGLE_API_KEY=${GOOG...-}" \
+        --security-opt no-new-privileges:true \
+        --cap-drop ALL \
+        --memory=4g \
+        --cpus=2 \
+        "$HERMES_IMAGE" \
+        "$@"
+}
+
+main "$@"

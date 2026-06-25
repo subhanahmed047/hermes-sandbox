@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.env
+
+# Hermes data (personal)
+hermes-data/
+
+# macOS
+.DS_Store
+
+# Logs & caches
+*.log
+*.tmp
+*.swp
+*.swo
+node_modules/
+__pycache__/
+.cache/
+dist/
+build/
+
+# IDEs
+.vscode/
+.idea/
